@@ -7,7 +7,7 @@ A lightweight Python scraping utility that automatically fetches, tracks, and lo
 2.  **CipherTrust Transparent Encryption (CTE)** components and OS agents.
 3.  **Luna Network HSM 7** components.
 4.  **Data Security Fabric (DSF)** components.
-5.  **Data Security Posture Management (DSPM)** (pre-release).
+5.  **Data Security Posture Management (DSPM)**.
 6.  **AI Security Fabric (AISF)** (pre-release).
 
 ---
@@ -25,7 +25,7 @@ A lightweight Python scraping utility that automatically fetches, tracks, and lo
 -   **Luna HSM Table Scraping**: Scrapes the component version grid directly from the MadCap Flare static homepage on `thalesdocs.com`.
 -   **Luna HSM FIPS Certification**: Reads the FIPS-validated firmware lists from the Luna [FIPS Compliance](https://www.thalesdocs.com/gphsm/luna/7/docs/network/Content/compliance/fips.htm) page, one row per NIST certificate (standard and level, validated firmware versions, recommended version), and reports whether the latest Luna HSM and Luna Backup HSM 7 firmware releases are FIPS-validated. New certificates and newly validated versions show up as changes.
 -   **DSF Component Scraping**: Each DSF component (DAM, DRA, DSF Hub, FAM, Imperva Data Protection Agent) publishes one release-notes bundle per release (`v15.4-dam-release-notes`, …). The scraper probes for the newest bundle and reads its latest patch, release date, and notes (e.g. the DSF Hub LTS version).
--   **DSPM and AISF Release Tracking**: Data Security Posture Management (DSPM) and AI Security Fabric (AISF) are separate pre-release products, each with its own section. Their release notes name releases by date, so each is reported as `Pre-release` with its newest release date, plus any tag on that release such as "controlled availability" in the notes; if release titles start carrying a version number (e.g. after GA), that version is used instead.
+-   **DSPM and AISF Release Tracking**: Data Security Posture Management (DSPM) and AI Security Fabric (AISF) are separate products, each with its own section. Their release notes name releases by date, so each is reported with its newest release date, plus any tag on that release such as "controlled availability" in the notes. The version is `GA` for a release tagged "(GA)" or any later release, and `Pre-release` before that; if release titles start carrying a version number, that version is used instead. DSPM releases are listed at `release-notes/dspm-releases/`, one level below the release notes landing page. The DSPM section also lists the newest Gateway and Classification Scanner package versions from their release tables, with the DSPM release date they shipped with, their support status and download KB article.
 -   **CTE Compatibility Links**: The CTE section links to the CTE Compatibility Matrix (pre-filtered to RHEL 10) and to the CipherTrust Manager ↔ CTE compatible-versions view.
 -   **Change Detection**: Compares the scraped versions from the current run against the previous execution's state, detailing additions, removals, and version number/release date changes.
 -   **State History**: Automatically archives the previous run to `last.json` and saves the current state to `current.json` with an ISO 8601 creation timestamp.

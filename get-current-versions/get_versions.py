@@ -483,10 +483,11 @@ def fetch_dsf_components() -> list[dict[str, str]]:
             components.append({"title": title, "version": f"Error: {e}", "date": "", "notes": "", "homepage": DSF_OVERVIEW_URL})
     return components
 
-# Pre-release products whose release notes name each release by date rather than version.
+# Products whose release notes name each release by date rather than version.
 DSPM_TITLE = "Data Security Posture Management (DSPM)"
 DSPM_BUNDLE = "ds-dspm-dspm-docs"
-DSPM_RELEASE_NOTES_PAGE = "release-notes/index.html"
+# release-notes/index.html is now a hub linking DSPM, Gateway and Classification Scanner release lists.
+DSPM_RELEASE_NOTES_PAGE = "release-notes/dspm-releases/index.html"
 AISF_TITLE = "AI Security Fabric (AISF)"
 AISF_BUNDLE = "ds-ai-securityfabric-docs"
 AISF_RELEASE_NOTES_PAGE = "release_notes/index.html"
@@ -496,8 +497,9 @@ def fetch_dated_release(title: str, bundle: str, index_page: str) -> dict[str, s
     Report the newest release linked from a release-notes index whose releases are
     named by date ("September 23, 2026", "July 29, 2026 (MVP)",
     "September 29, 2026 (controlled availability)"). A parenthesised tag goes into
-    the notes. If release titles start carrying a version number (e.g. after GA),
-    that version is reported instead of "Pre-release".
+    the notes. If release titles start carrying a version number, that version is
+    reported. Otherwise a release tagged "(GA)", or any release after one, is
+    reported as "GA", and anything earlier as "Pre-release".
     """
     homepage = f"{PORTAL_HOST}/bundle/{bundle}/page/{index_page}"
     release_dir = f"/page/{index_page.rsplit('/', 1)[0]}/"
@@ -516,17 +518,19 @@ def fetch_dated_release(title: str, bundle: str, index_page: str) -> dict[str, s
             releases.append((when, label, m.group(0), href))
         if not releases:
             raise LookupError("no dated releases on the release notes page")
-        _, label, date, href = max(releases)
+        ga_dates = [when for when, lbl, _, _ in releases if re.search(r"\(GA\)", lbl)]
+        when, label, date, href = max(releases)
+        is_ga = bool(ga_dates) and when >= min(ga_dates)
         rest = label.replace(date, "")
         version = re.search(r"\bv?\d+(?:\.\d+)+\b", rest)
-        notes = re.findall(r"\(([^)]+)\)", rest)
+        notes = [n for n in re.findall(r"\(([^)]+)\)", rest) if n != "GA"]
         if not version:
             notes.append("releases are dated, not versioned")
         notes = "; ".join(notes)
         page = href.split(f"/bundle/{bundle}/page/", 1)[-1]
         return {
             "title": title,
-            "version": version.group(0) if version else "Pre-release",
+            "version": version.group(0) if version else ("GA" if is_ga else "Pre-release"),
             "date": date,
             "notes": notes[:1].upper() + notes[1:],
             "homepage": f"{PORTAL_HOST}/bundle/{bundle}/page/{page}",
@@ -537,6 +541,50 @@ def fetch_dated_release(title: str, bundle: str, index_page: str) -> dict[str, s
 
 def fetch_dspm_component() -> dict[str, str]:
     return fetch_dated_release(DSPM_TITLE, DSPM_BUNDLE, DSPM_RELEASE_NOTES_PAGE)
+
+# Packages customers install alongside DSPM; each has its own release table.
+DSPM_PACKAGE_PAGES = [
+    ("DSPM Gateway", "release-notes/gateway-releases/index.html"),
+    ("DSPM Classification Scanner", "release-notes/classification-scanner-releases/index.html"),
+]
+
+def fetch_dspm_package(title: str, page: str) -> dict[str, str]:
+    """
+    Report the newest version in a DSPM package release table, whose columns are
+    Version | DSPM release | Support status | Download. A tag after the version,
+    such as "(BETA)", goes into the notes with the support status and download KB.
+    """
+    homepage = f"{PORTAL_HOST}/bundle/{DSPM_BUNDLE}/page/{page}"
+    try:
+        html = get_json(f"{API_HOST}/api/bundle/{DSPM_BUNDLE}/page/{page}").get("topic_html") or ""
+        rows = []
+        for row in re.findall(r"<tr>(.*?)</tr>", html, re.DOTALL):
+            cells = [_html_text(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)]
+            if len(cells) < 4:
+                continue
+            m = re.match(r"v?(\d+(?:\.\d+)+)\s*(.*)", cells[0])
+            if not m:
+                continue
+            rows.append((tuple(int(x) for x in m.group(1).split(".")), m.group(1), m.group(2), cells))
+        if not rows:
+            raise LookupError("no versions in the release table")
+        _, version, tag, cells = max(rows)
+        date = re.search(r"[A-Z][a-z]+ \d{1,2}, \d{4}", cells[1])
+        notes = re.findall(r"\(([^)]+)\)", tag)
+        if cells[2]:
+            notes.append(f"Support: {cells[2]}")
+        if cells[3]:
+            notes.append("Download: " + re.sub(r"(KB\d+) (?=\S)", r"\1, ", cells[3]))
+        return {
+            "title": title,
+            "version": version,
+            "date": date.group(0) if date else "",
+            "notes": "; ".join(notes),
+            "homepage": homepage,
+        }
+    except Exception as e:
+        print(f"Error fetching {title}: {e}", file=sys.stderr)
+        return {"title": title, "version": f"Error: {e}", "date": "", "notes": "", "homepage": homepage}
 
 def fetch_aisf_component() -> dict[str, str]:
     return fetch_dated_release(AISF_TITLE, AISF_BUNDLE, AISF_RELEASE_NOTES_PAGE)
@@ -927,7 +975,7 @@ def render_html(data: dict, changes: list[str], has_last: bool) -> str:
             data.get("dspm_components", []),
             [("title", "Name"), ("version", "Version"), ("date", "Release Date"), ("notes", "Notes"), ("homepage", "Docs")],
             "No DSPM releases found.",
-            "DSPM is pre-release; releases are named by date rather than version.",
+            "DSPM releases are named by date rather than version. The Gateway and Classification Scanner packages are versioned; their date is the DSPM release they shipped with.",
         ),
         (
             "AI Security Fabric (AISF)",
@@ -1042,7 +1090,7 @@ def main():
 
     # 4b. Data Security Posture Management (DSPM), a separate product from DSF
     print("Fetching Data Security Posture Management (DSPM) release notes...", file=sys.stderr)
-    dspm_components = [fetch_dspm_component()]
+    dspm_components = [fetch_dspm_component()] + [fetch_dspm_package(t, p) for t, p in DSPM_PACKAGE_PAGES]
 
     # 4c. AI Security Fabric (AISF)
     print("Fetching AI Security Fabric (AISF) release notes...", file=sys.stderr)
